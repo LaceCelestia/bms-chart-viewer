@@ -2,4 +2,5 @@
 
 自作の7鍵BMS譜面を、YouTubeの公式埋め込みプレイヤーに合わせて流す、非公式のファンメイドページです。音源は含みません。
 
-https://lacecelestia.github.io/bms-chart-viewer/
+- ゴーストルール: https://lacecelestia.github.io/bms-chart-viewer/
+- しとしとと: https://lacecelestia.github.io/bms-chart-viewer/shitoshitoto/
