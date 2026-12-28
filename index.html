@@ -39,7 +39,7 @@ body.yt{grid-template:auto minmax(0,1fr) auto/minmax(0,1fr)}body:not(.yt) #ytbox
 <div id="ytbox"><div id="yt"></div></div>
 <div id="stage"><canvas id="cv" aria-label="流れる譜面"></canvas><p><b id="cnt">0</b>/ <span id="tot"></span> ノーツ<br><span id="nps">0</span> ノーツ/秒<br><span id="pos"></span></p></div>
 <div id="panel">
-<div id="head"><h1>ゴーストルール <small>7鍵・皿譜面 / BPM210 / 非公式ファンメイド</small></h1><label class="sel" id="diffbox">譜面<select id="diff"></select></label></div>
+<div id="head"><h1>ゴーストルール <small>7鍵・皿譜面 / BPM210 / 非公式ファンメイド</small></h1><label class="sel" id="diffbox">譜面<select id="diff"><option value="0">ANOTHER ☆12</option><option value="1">HYPER ☆11</option><option value="2">NORMAL ☆7</option></select></label></div>
 <canvas id="seek" tabindex="0" role="slider" aria-label="再生位置" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"></canvas>
 <div class="row"><button id="play">再生</button><label class="file ac">音源を選ぶ<input id="file" type="file" accept="audio/*,video/mp4,.ogg,.mp3,.wav,.m4a,.flac"></label><button id="ext">YouTubeと合わせる</button></div>
 <p id="msg" role="status">音源なしなので、メトロノームで流れます。選んだ音源は端末の中だけで再生され、送信されません。</p>
@@ -57,7 +57,6 @@ function load(i){const{d,ln}=CHARTS[i];let t=0;N=[];
   for(const[s,k,l]of ln)N.find(n=>n.k===k&&Math.abs(n.t-s*TICK)<1e-6).e=(s+l)*TICK;   // e = ロングの終わり
   HOLD=N.filter(n=>n.e);DUR=N.at(-1).t+1.5;$('tot').textContent=N.length;
   DENS=Array.from({length:Math.ceil(DUR/2)},(_,i)=>N.filter(n=>n.t>=i*2&&n.t<i*2+2).length/2);MAXD=Math.max(...DENS)}
-CHARTS.forEach((c,i)=>$('diff').add(new Option(c.name,i)));
 try{$('diff').value=String(CHARTS.findIndex(c=>c.name===localStorage.getItem('diff')))}catch{}if($('diff').selectedIndex<0)$('diff').selectedIndex=0;
 load($('diff').selectedIndex);if(YTID)$('play').after($('diffbox'));
 const lower=t=>{let a=0,b=N.length;while(a<b){const m=a+b>>1;N[m].t<t?a=m+1:b=m}return a};
@@ -154,4 +153,10 @@ function loop(){
     if(now()>=DUR){stop();pos=DUR}}
   draw();requestAnimationFrame(loop)}
 pos=YTID?0:BEAT*4*56;loop();
+// 公開ページ: ブラウザに前の版が残っていたら、新しい版を開き直す(再生中はしない)
+if(YTID){const VER='54e2a1dfb5';let seen=0;
+  const check=()=>{if(playing||document.hidden||Date.now()-seen<15e3)return;seen=Date.now();
+    fetch('ver.txt?'+seen,{cache:'no-store'}).then(r=>r.ok?r.text():VER).then(v=>{v=v.trim();
+      if(/^[0-9a-f]{10}$/.test(v)&&v!==VER&&location.search!=='?v='+v&&!playing)location.replace(location.pathname+'?v='+v)}).catch(()=>{})};
+  check();addEventListener('focus',check);document.addEventListener('visibilitychange',check)}
 }</script></body></html>
