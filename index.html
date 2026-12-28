@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>BMS譜面プレビュー</title>
+<meta name="claude:search" content="7鍵BMS譜面のオートプレイ再生ページ。手元の音源ファイルを選ぶか、別画面のYouTubeにタップで合わせると、曲に合わせてノーツが流れる。タイミング調整、再生速度、ハイスピード、打鍵音、密度グラフからの頭出しができる。暗い梅色の画面に8レーン。chart viewer, autoplay, rhythm game preview.">
+<style>
+:root{color-scheme:dark;--bg:#2a1730;--deep:#1a0d20;--ink:#f6ecdf;--dim:#c3adc4;--hot:#ff6b4a;--alt:#9db4ff}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.45 "Zen Kaku Gothic New","Hiragino Sans","Noto Sans JP",sans-serif;display:grid;grid-template-rows:minmax(0,1fr) auto}
+#stage{position:relative;background:var(--deep)}
+canvas{display:block;width:100%;height:100%}
+#stage p{position:absolute;top:10px;right:16px;margin:0;text-align:right;font-size:14px;color:var(--dim);font-variant-numeric:tabular-nums}
+#stage b{display:block;font-size:26px;line-height:1.1;color:var(--ink)}
+#panel{padding:10px 16px 14px;display:grid;gap:8px;width:100%;max-width:640px;margin:auto}
+h1{font-size:18px;margin:0;line-height:1.2}
+h1 small{display:block;margin-top:2px;font-size:14px;font-weight:400;color:var(--dim)}
+#seek{height:44px;cursor:pointer;touch-action:none}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+button,.file,select{font:inherit;font-size:16px;min-height:44px;padding:0 14px;border:0;border-radius:8px;background:#4a2c52;color:var(--ink);cursor:pointer;display:inline-flex;align-items:center;justify-content:center}
+button,.file{white-space:nowrap}#play{background:var(--hot);color:#2a0d08;font-weight:700;min-width:70px}.row>#ext,.row>.file{padding:0 10px}
+.file{background:var(--ink);color:#2a1730;font-weight:700;flex:1}
+.file:focus-within,button:focus-visible,select:focus-visible,#seek:focus-visible{outline:3px solid var(--alt);outline-offset:2px}
+input[type=file]{position:absolute;opacity:0;width:1px;height:1px}
+.sync button{flex:1 1 0;padding:0 2px;font-size:14px}
+#msg{margin:0;font-size:14px;color:var(--dim)}
+label.sel{display:flex;align-items:center;gap:6px;font-size:14px;flex:1}
+label.sel select{flex:1;padding:0 2px 0 6px}
+@media(min-width:820px){body{grid-template:minmax(0,1fr)/minmax(0,1fr) 380px}#panel{align-content:center;gap:16px}h1{font-size:28px}}
+body.ext .ac{display:none}body:not(.ext) .ex{display:none}
+body.ext #play{flex:1}
+@media(max-height:600px) and (max-width:819px){body.ext h1,body.ext .opt{display:none}body.ext #panel{padding-block:6px 8px;gap:6px}body.ext #seek{height:30px}body.ext #msg{font-size:13px;line-height:1.3}}
+body.yt{grid-template:auto minmax(0,1fr) auto/minmax(0,1fr)}body:not(.yt) #ytbox{display:none}body.yt #ext{display:none}
+#ytbox{aspect-ratio:16/9;min-height:200px;max-height:40vh;width:100%;background:#000}#ytbox iframe,#yt{width:100%;height:100%;border:0;display:block}
+@media(max-width:819px){body.yt h1{display:none}body.yt #panel{padding-block:6px 8px;gap:6px}body.yt #seek{height:30px}}
+@media(min-width:820px){body.yt{grid-template:auto minmax(0,1fr)/minmax(0,1fr) 420px}body.yt #stage{grid-row:1/3}body.yt #ytbox,body.yt #panel{grid-column:2}body.yt #stage{grid-column:1}}
+</style></head><body>
+<div id="ytbox"><div id="yt"></div></div>
+<div id="stage"><canvas id="cv" aria-label="流れる譜面"></canvas><p><b id="cnt">0</b>/ <span id="tot"></span> ノーツ<br><span id="nps">0</span> ノーツ/秒<br><span id="pos"></span></p></div>
+<div id="panel">
+<h1>ゴーストルール 7鍵 ☆11 <small>非公式ファンメイド譜面 / BPM210</small></h1>
+<canvas id="seek" tabindex="0" role="slider" aria-label="再生位置" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"></canvas>
+<div class="row"><button id="play">再生</button><label class="file ac">音源を選ぶ<input id="file" type="file" accept="audio/*,video/mp4,.ogg,.mp3,.wav,.m4a,.flac"></label><button id="ext">YouTubeと合わせる</button></div>
+<p id="msg" role="status">音源なしなので、メトロノームで流れます。選んだ音源は端末の中だけで再生され、送信されません。</p>
+<div class="row sync" aria-label="タイミング調整"><button data-d="-beat">−1拍</button><button data-d="-10">−10ms</button><button id="auto" class="ac" disabled>自動</button><button id="tap" class="ex">拍合わせ</button><button data-d="10">+10ms</button><button data-d="beat">+1拍</button></div>
+<div class="row opt"><label class="sel">速度<select id="rate"><option value="0.5">0.5倍</option><option value="0.75">0.75倍</option><option value="1" selected>等速</option></select></label><label class="sel">HS<select id="hs"><option value="1.1">遅い</option><option value="0.75" selected>普通</option><option value="0.5">速い</option><option value="0.36">最速</option></select></label><label class="sel ac">打鍵音<select id="tick"><option value="1" selected>あり</option><option value="0">なし</option></select></label></div>
+</div>
+<script>{
+const YTID='KushW6zvazM';                                   // 空なら単体版、動画IDがあればYouTube公式プレイヤー連動版
+const DATA='09000000200000008400000010000000220000008000000048000000100008004400000010000000820000004000000028000000020000004400000020004000110000000800000022000000100000004400000020000000880000001000080044000000200000008800000020000000420000001000000044000000100008002100800042001000840020084200100005001000220004000900200080004010210004008200200048001004820008001100200042008008110004001040802009000400820040002800041042008000210010004800040003000400080020104100800022000800840008024400800021004000880020100500020008104080210040001000040088000200100040002100080004001000420008002200040011004000800020004800040010004000810020001000040288002000480002000500100020008000480002000800200005000200080040008400020028000400110008000200080084002000400010004100200008000210840008002200800041001000080020004400020008002000110008000400400084000200280004001100400080002000480004001000400081002000100004028800200048000200050010002000800048000200080020000500020008004000840002002800040011000800020008008400200040001000410020000800021084000800220080004100100084002000480002004400100081002000480020004400020844001000210008008200200044001000280002000500100028004080220008102400020821008000440010002200400084000800210008004200800044002010880002000500100042000800840020008200400011000400420008208200401084000208210080004400100022004000840008002100080042008000440020108800020049002000840010084200200082000804830010002200401021008000480004002300100048008020440008008200100421000802440010082100804010040208310040008800020428001000420080204500080082001004030008002200100085004000280004028800400024008010050020104800802041001004080280102500400088000204280040008400020845001000220008042100800048000200850010002200084084001000220080402100081044000208210080401004082083004000880002042800400084000208450010002200080421008000480002008500200042001008840020004200042081004010280080402100800410080220810040008800100024000208440080002100100042000800050010008000200803000400500080002200080482004000110004002200100841001000408020040900020044001000880020408200040009001000240040000300080004001080410020008800040082001020480004001100400082002008050010004080200805000200100040008800020004001000050008002000400084000200480004001100200080004000220004001000080003000400100040208800040082004000210010000800200044000200080020001100080004004000840002002800040011000800020008008400200040001000410020000800021084000800220080004100100008002000440002000800200011000800040040008400020028000400110040008000200048000400100040008100200010000402880020004800020005001000200080004800020008002000050002000800400084000200280004001100080002000800840020004000100041002000080002108400080022008000410010008400200048000200440010008100200048002000440002084400100021000800820020004400100028000200050010002800408022000810240002082100800044001000220040008400080021000800420080004400201088000200050010004200080084002000820040001100040042000820820040108400020821008000440010002200400084000800210008004200800044002010880002004900200084001008420020008200080483001000220040102100800048000400230010004800802044000800820010042100080244001008210080401004020831004000880002042800100042008020450008008200100403000800220010008500400028000402880040002400801005002010480080204100100408028010250040008800020428004000840002084500100022000804210080004800020085001000220008408400100022008040210008104400020821008040100408208300400088000204280040008400020845001000220008042100800048000200850020004200100884002000420004208100401028008040210080041008022081004000880010002400020844008000210010004200080005001000800020080300040050008000220008048200400011000400220010084100100040802004090002004400100088002040820004000900100024004000030008000400108041002000880004008200102048000400110040008200200805001000408020080300000010000000800000002000000048000000040000001000000040002000820000001000000004000000100000002200000008000000040000001000080003000000080000000400000002000000480000000400000010000000400020008200000010000000400000002000000088000000100000004000000080001000090002000800200042000400100004000900020008002000840010004800020009002000800040002800800020004000110004000800208042000800840010004100200008002000820040001000040009000200080020008400100048000200110020000800040042002000800040002100100004000802240040008800040011004000220004008800100044000200090020008200100044002008420080002100100044000800820010004400200009000200440010082400800244001020090002008400080022001000840008000300400082002000840010408800020009000400420020008400080044000200110020008800401082000804420010048300100028004010820008004400201085004000820008208100100044000800830010002400804018002000820020041100200844001008030004102040800429001000820040102400080042008020450008008200100403000800220010008500400028000402880040002400801005002010480080204100100408028010410020100800041042008020400010000900020408000280280040100408021021000802040010208400401004000800210080401000040288004010208002084500800024004010880002042800104089000400820008201100040248008000250010004200082082001004420020100508028044002010050802104080200843000400820020084400102082000810450020008200082011000402480080002900040042000820420010048800401005200802840008102140800204082010430004002800804022001004880020408900040082000820110004024800800025001000420008208200100442002010050802804400201005080210408020084300040082002008440010208200081045002000820008201100040248008000290004004200082042001004880040100520080284000810214080020408201085002000440002089000402084004010230008004400802009000204280040008300100024004010880020048200080411400208840020081140800208041020810000001000000042000000200000008400000002000000480000008000200044000000100000004800000020000000420000001000000084000000020008001100000004000000820000001000000044000000020000004800000080002000420000000800000024000000400000002800000010000000440000000200080093',BPM=210,BEAT=60/BPM,STEP=BEAT/4;
+const $=i=>document.getElementById(i),N=[];
+for(let i=0;i<DATA.length;i+=2){const m=parseInt(DATA.substr(i,2),16);for(let k=0;k<8;k++)if(m>>k&1)N.push({t:i/2*STEP,k})}
+const DUR=N.at(-1).t+1.5;$('tot').textContent=N.length;
+const DENS=Array.from({length:Math.ceil(DUR/2)},(_,i)=>N.filter(n=>n.t>=i*2&&n.t<i*2+2).length/2),MAXD=Math.max(...DENS);
+const lower=t=>{let a=0,b=N.length;while(a<b){const m=a+b>>1;N[m].t<t?a=m+1:b=m}return a};
+let ac,buf=null,src=null,playing=false,pos=0,t0=0,rate=1,off=0,key='',ni=0,nb=0,auto0=0,ext=false,taps=[],yp=null,last=-1;
+const clock=()=>ext?performance.now()/1000:ac.currentTime;        // YouTubeモードは無音なので音声機能を使わない
+const now=()=>playing?pos+(clock()-t0)*rate:pos;           // 譜面上の時刻
+const shown=()=>playing&&!ext?Math.max(0,now()-(ac.outputLatency||0)*rate):now();
+const fmt=s=>{s=Math.max(0,s);return Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0')};
+function click(at,f,g,d){const o=ac.createOscillator(),v=ac.createGain();o.frequency.value=f;o.type='triangle';v.gain.setValueAtTime(g,at);v.gain.exponentialRampToValueAtTime(.001,at+d);o.connect(v).connect(ac.destination);o.start(at);o.stop(at+d)}
+function stop(){if(!playing)return;pos=Math.min(DUR,Math.max(0,now()));playing=false;if(src){src.onended=null;try{src.stop()}catch{}src=null}taps=[];label()}
+const label=()=>$('play').textContent=playing?'停止':YTID?'再生':!ext?'再生':pos>0?'タップで再開':'曲の頭でタップ';
+async function start(){
+  if(ext){if(pos>=DUR-.05)pos=0;rate=+$('rate').value;t0=clock();playing=true;label();return}
+  ac??=new(window.AudioContext||window.webkitAudioContext)();await ac.resume();if(playing)return;
+  if(pos>=DUR-.05)pos=0;rate=+$('rate').value;t0=ac.currentTime+.08;
+  if(buf){const s=pos+off;if(s<buf.duration){src=ac.createBufferSource();src.buffer=buf;src.playbackRate.value=rate;src.connect(ac.destination);s>=0?src.start(t0,s):src.start(t0-s/rate,0)}}
+  ni=lower(pos);nb=Math.ceil(pos/BEAT-1e-6);playing=true;label()}
+const seekTo=t=>{if(YTID){if(yp){pos=Math.min(DUR,Math.max(0,t));t0=clock();yp.seekTo(Math.max(0,pos+off),true)}return}const p=playing;stop();pos=Math.min(DUR,Math.max(0,t));if(p)start()};
+function setOff(o){const p=playing;stop();off=o;if(p)start();if(key)try{localStorage.setItem(key,String(o))}catch{}
+  $('msg').textContent=buf?`譜面の頭 = 曲の${off.toFixed(3)}秒。ずれて聞こえたら下のボタンで調整してください。＋で譜面が遅くなります。`:'タイミング調整は、音源を選んでから使えます。'}
+// 音の立ち上がりを210BPMの拍に畳み込んで、拍の位置と曲の始まりを推定する
+function detect(b){
+  const sr=b.sampleRate,h=Math.round(sr*.005),n=Math.floor(b.length/h),e=new Float32Array(n),c=[...Array(Math.min(2,b.numberOfChannels)).keys()].map(i=>b.getChannelData(i));
+  for(let i=0;i<n;i++){let s=0;for(const d of c)for(let j=i*h;j<i*h+h;j+=2)s+=d[j]*d[j];e[i]=Math.sqrt(s/h)}
+  const f=new Float32Array(n);for(let i=2;i<n;i++)f[i]=Math.max(0,e[i]-(e[i-1]+e[i-2])/2);
+  const dt=h/sr,B=48,score=bpm=>{const a=new Float32Array(B),p=60/bpm;for(let i=0;i<n;i++)a[Math.floor(i*dt/p%1*B)]+=f[i];
+    let m=0,at=0,sum=0;for(let i=0;i<B;i++){const v=a[i]*2+a[(i+1)%B]+a[(i+B-1)%B];sum+=v;if(v>m){m=v;at=i}}return{v:m/(sum/B||1),ph:(at+.5)/B*p}};
+  const r=score(BPM);let best=BPM,bv=r.v;for(let q=190;q<=230;q+=.05){const v=score(q).v;if(v>bv*1.05){bv=v;best=q}}
+  let mx=0;for(const v of e)if(v>mx)mx=v;let i0=0;while(i0<n&&e[i0]<mx*.08)i0++;
+  return{off:r.ph+Math.round((i0*dt-r.ph)/BEAT)*BEAT,best,v:r.v}}
+$('file').onchange=async ev=>{const f=ev.target.files[0];if(!f)return;stop();$('msg').textContent='音源を読み込んでいます…';
+  try{ac??=new(window.AudioContext||window.webkitAudioContext)();buf=await ac.decodeAudioData(await f.arrayBuffer())}
+  catch{buf=null;key='';$('auto').disabled=true;$('msg').textContent='この音源は開けませんでした。mp3、wav、oggで試してください。';return}
+  await new Promise(r=>setTimeout(r,30));const d=detect(buf);auto0=d.off;key='off:'+f.name+':'+f.size;let s=null;try{s=localStorage.getItem(key)}catch{}
+  $('auto').disabled=false;pos=0;setOff(s!==null&&isFinite(+s)?+s:auto0);
+  if(Math.abs(d.best-BPM)>.15)$('msg').textContent=`この音源のテンポは約${d.best.toFixed(1)}BPMと推定しました。譜面は210BPMなので、途中でずれる可能性があります。`};
+$('play').onclick=()=>{if(YTID){if(yp)playing?yp.pauseVideo():yp.playVideo();return}playing?stop():start()};
+$('auto').onclick=()=>setOff(auto0);
+document.querySelectorAll('[data-d]').forEach(b=>b.onclick=()=>{if(ext){const d=b.dataset.d;return shift(d==='beat'?BEAT:d==='-beat'?-BEAT:+d/1000)}if(!buf)return setOff(0);const d=b.dataset.d;setOff(off+(d==='beat'?BEAT:d==='-beat'?-BEAT:+d/1000))});
+// YouTubeモード: 譜面だけを無音で流し、タップで曲に合わせる
+const EXT='YouTubeで曲を流し、最初の拍でボタンをタップ。ずれたら、曲の拍に合わせて「拍合わせ」を4回押してください。';
+const shift=d=>{if(YTID){off+=d;try{localStorage.setItem('off:'+YTID,String(off))}catch{}}const p=now()-d;if(playing){pos=p;t0=clock()}else pos=Math.min(DUR,Math.max(0,p))};
+$('ext').onclick=()=>{stop();ext=!ext;pos=0;document.body.classList.toggle('ext',ext);$('ext').textContent=ext?'戻る':'YouTubeと合わせる';label();
+  $('msg').textContent=ext?EXT:buf?'選んだ音源で再生します。':'音源なしなので、メトロノームで流れます。'};
+$('tap').onpointerdown=e=>{e.preventDefault();tap()};$('tap').onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();if(!e.repeat)tap()}};
+function tap(){if(!playing){$('msg').textContent='先に譜面を流してから、拍に合わせて押してください。';return}
+  const c=clock();if(taps.length&&c-taps.at(-1).c>2)taps=[];taps.push({c,a:now()/BEAT*2*Math.PI});
+  if(taps.length<4){$('msg').textContent=`拍に合わせてあと${4-taps.length}回`;return}
+  const x=taps.reduce((s,v)=>s+Math.cos(v.a),0),y=taps.reduce((s,v)=>s+Math.sin(v.a),0),d=Math.atan2(y,x)/2/Math.PI*BEAT;taps=[];
+  if(Math.hypot(x,y)<2.4){$('msg').textContent='タップがばらついたので、もう一度4回押してください。';return}
+  shift(d);$('msg').textContent=`${Math.abs(Math.round(d*1000))}ms ${d>0?'遅く':'早く'}しました。1拍ずれているときは「±1拍」で直せます。`}
+$('rate').onchange=()=>YTID?yp?.setPlaybackRate(+$('rate').value):seekTo(now());
+// 連動版: プレイヤーの再生位置に譜面の時計を追従させる
+if(YTID){ext=true;document.body.classList.add('ext','yt');try{off=+localStorage.getItem('off:'+YTID)||0}catch{}
+  $('msg').textContent='動画を再生すると譜面も流れます。ずれは「拍合わせ」を曲の拍に合わせて4回、または±ボタンで直せます。';
+  window.onYouTubeIframeAPIReady=()=>{const p=new YT.Player('yt',{videoId:YTID,playerVars:{playsinline:1,rel:0},events:{
+    onReady:()=>{yp=p},
+    onPlaybackRateChange:e=>{pos=now();t0=clock();rate=e.data;$('rate').value=String(e.data)},
+    onStateChange:e=>{if(e.data===1){yp=p;pos=p.getCurrentTime()-off;t0=clock();playing=true;label()}else if(playing)stop();if(e.data===0)pos=DUR;label()},
+    onError:e=>{$('msg').textContent=`動画を再生できませんでした（エラー${e.data}）。動画側で埋め込みが許可されていない可能性があります。`}}})};
+  const sc=document.createElement('script');sc.src='https://www.youtube.com/iframe_api';sc.onerror=()=>{$('msg').textContent='YouTubeのプレイヤーを読み込めませんでした。'};document.head.append(sc)}
+const follow=()=>{if(!yp||!playing)return;const v=yp.getCurrentTime();if(v===last)return;last=v;const e=v-off-now();pos=now()+(Math.abs(e)>.3?e:e*.1);t0=clock()};
+const sk=$('seek'),drag=e=>{const r=sk.getBoundingClientRect();seekTo((e.clientX-r.left)/r.width*DUR)};
+sk.onpointerdown=e=>{sk.setPointerCapture(e.pointerId);drag(e)};sk.onpointermove=e=>{if(e.buttons)drag(e)};
+sk.onkeydown=e=>{const d={ArrowLeft:-4,ArrowRight:4}[e.key];if(d){e.preventDefault();seekTo(now()+d*BEAT*4)}};
+const fit=c=>{const d=Math.min(2,devicePixelRatio||1),w=c.clientWidth,h=c.clientHeight;if(c.width!==Math.round(w*d)||c.height!==Math.round(h*d)){c.width=Math.round(w*d);c.height=Math.round(h*d)}const g=c.getContext('2d');g.setTransform(d,0,0,d,0,0);g.clearRect(0,0,w,h);return[g,w,h]};
+const W=[1.5,1,.8,1,.8,1,.8,1],SUM=W.reduce((a,b)=>a+b),C=['#ff6b4a',...Array(7).fill().map((_,i)=>i%2?'#9db4ff':'#f6ecdf')];
+function draw(){
+  const t=Math.max(0,shown()),[g,w,h]=fit($('cv')),lw=Math.min(w-140,420),x0=w<600?16:(w-lw)/2,y=h-34,span=+$('hs').value,X=[];let x=x0;for(const k of W){X.push(x);x+=k/SUM*lw}
+  g.fillStyle='#2f1b36';g.fillRect(x0,0,lw,h);
+  const Y=u=>y-(u-t)/span*y,bar=BEAT*4;
+  for(let b=Math.floor(t/bar)*bar;b<t+span;b+=bar)if(b>=t){g.fillStyle='#7a5a80';g.fillRect(x0,Y(b),lw,1)}
+  const lit=Array(8).fill(0);for(let i=lower(t-.12);i<N.length&&N[i].t<=t;i++)lit[N[i].k]=1-(t-N[i].t)/.12;
+  X.forEach((a,k)=>{const q=W[k]/SUM*lw;g.fillStyle='#1a0d20';g.fillRect(a+q-1,0,1,h);
+    if(lit[k]){g.globalAlpha=lit[k]*.35;g.fillStyle=C[k];g.fillRect(a,y*.45,q-1,y*.55);g.globalAlpha=1}
+    g.fillStyle=lit[k]?C[k]:'#4a2c52';g.fillRect(a+1,y+8,q-3,20)});
+  g.fillStyle='#ff6b4a';g.fillRect(x0,y,lw,3);
+  for(let i=lower(t);i<N.length&&N[i].t<t+span;i++){const{t:u,k}=N[i];g.fillStyle=C[k];g.fillRect(X[k]+1,Y(u)-9,W[k]/SUM*lw-3,9)}
+  const[s,sw,sh]=fit(sk),bw=sw/DENS.length;DENS.forEach((v,i)=>{s.fillStyle=(i+1)*2<=t?'#ff6b4a':'#8a6a90';const z=v/MAXD*(sh-4);s.fillRect(i*bw,sh-z,Math.max(1,bw-1),z)});
+  s.fillStyle='#f6ecdf';s.fillRect(Math.min(sw-2,t/DUR*sw),0,2,sh);
+  const c=lower(t+1e-6);$('cnt').textContent=c;$('nps').textContent=c-lower(t-1);$('pos').textContent=fmt(t)+' / '+fmt(DUR);sk.setAttribute('aria-valuenow',Math.round(t/DUR*100))}
+function loop(){
+  follow();if(playing&&ext&&!YTID&&now()>=DUR){stop();pos=DUR;label()}
+  if(playing&&!ext){const lim=now()+.15*rate;
+    for(;ni<N.length&&N[ni].t<lim;ni++)if($('tick').value==='1'&&(ni===0||N[ni].t!==N[ni-1].t))click(Math.max(ac.currentTime,t0+(N[ni].t-pos)/rate),1500,.12,.03);
+    if(!buf)for(;nb*BEAT<lim&&nb*BEAT<DUR;nb++)click(Math.max(ac.currentTime,t0+(nb*BEAT-pos)/rate),nb%4?440:660,.22,.06);
+    if(now()>=DUR){stop();pos=DUR}}
+  draw();requestAnimationFrame(loop)}
+pos=YTID?0:BEAT*4*56;loop();
+}</script></body></html>
