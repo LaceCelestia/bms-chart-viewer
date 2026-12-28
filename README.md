@@ -1,5 +1,5 @@
 # BMS chart viewer
 
-自作の7鍵BMS譜面を、YouTubeの公式埋め込みプレイヤーに合わせて流すページです。音源は含みません。
+自作の7鍵BMS譜面を、YouTubeの公式埋め込みプレイヤーに合わせて流す、非公式のファンメイドページです。音源は含みません。
 
-非公開のまま見るには、Code > Codespaces から起動し、ポート8000を開きます。ポートは既定で本人だけが開けます。
+https://lacecelestia.github.io/bms-chart-viewer/
