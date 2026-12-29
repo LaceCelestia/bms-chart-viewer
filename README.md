@@ -4,3 +4,4 @@
 
 - ゴーストルール: https://lacecelestia.github.io/bms-chart-viewer/
 - しとしとと: https://lacecelestia.github.io/bms-chart-viewer/shitoshitoto/
+- μ3: https://lacecelestia.github.io/bms-chart-viewer/mu3/
