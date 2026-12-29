@@ -21,6 +21,7 @@ button,.file{white-space:nowrap}#play{background:var(--hot);color:#2a0d08;font-w
 .file{background:var(--ink);color:#2a1730;font-weight:700;flex:1}
 .file:focus-within,button:focus-visible,select:focus-visible,#seek:focus-visible{outline:3px solid var(--alt);outline-offset:2px}
 input[type=file]{position:absolute;opacity:0;width:1px;height:1px}
+[hidden]{display:none!important}
 .sync button{flex:1 1 0;padding:0 2px;font-size:14px}
 #msg{margin:0;font-size:14px;color:var(--dim)}
 label.sel{display:flex;align-items:center;gap:6px;font-size:14px;flex:1}
@@ -44,6 +45,7 @@ body.yt{grid-template:auto minmax(0,1fr) auto/minmax(0,1fr)}body:not(.yt) #ytbox
 <div class="row"><button id="play">再生</button><label class="file ac">音源を選ぶ<input id="file" type="file" accept="audio/*,video/mp4,.ogg,.mp3,.wav,.m4a,.flac"></label><button id="ext">YouTubeと合わせる</button></div>
 <p id="msg" role="status">音源なしなので、メトロノームで流れます。選んだ音源は端末の中だけで再生され、送信されません。</p>
 <div class="row sync" aria-label="タイミング調整"><button data-d="-beat">−1拍</button><button data-d="-10">−10ms</button><button id="auto" class="ac" disabled>自動</button><button id="tap" class="ex">拍合わせ</button><button data-d="10">+10ms</button><button data-d="beat">+1拍</button></div>
+<button id="undo" hidden></button>
 <div class="row opt"><label class="sel">速度<select id="rate"><option value="0.5">0.5倍</option><option value="0.75">0.75倍</option><option value="1" selected>等速</option></select></label><label class="sel">HS<select id="hs"><option value="1.1">遅い</option><option value="0.75" selected>普通</option><option value="0.5">速い</option><option value="0.36">最速</option></select></label><label class="sel ac">打鍵音<select id="tick"><option value="1" selected>あり</option><option value="0">なし</option></select></label></div>
 </div>
 <script>{
@@ -100,7 +102,9 @@ $('auto').onclick=()=>setOff(auto0);
 document.querySelectorAll('[data-d]').forEach(b=>b.onclick=()=>{if(ext){const d=b.dataset.d;return shift(d==='beat'?BEAT:d==='-beat'?-BEAT:+d/1000)}if(!buf)return setOff(0);const d=b.dataset.d;setOff(off+(d==='beat'?BEAT:d==='-beat'?-BEAT:+d/1000))});
 // YouTubeモード: 譜面だけを無音で流し、タップで曲に合わせる
 const EXT='YouTubeで曲を流し、最初の拍でボタンをタップ。ずれたら、曲の拍に合わせて「拍合わせ」を4回押してください。';
-const shift=d=>{if(YTID){off+=d;try{localStorage.setItem('off2:'+YTID,String(off))}catch{}}const p=now()-d;if(playing){pos=p;t0=clock()}else pos=Math.min(DUR,Math.max(0,p))};
+const mark=()=>{const d=Math.round((off-HEAD)*1000);$('undo').hidden=!YTID||!d;$('undo').textContent=`調整を戻す（今は${Math.abs(d)}ms${d>0?'遅く':'早く'}している）`};   // 前の調整が残っていることを見せる
+const shift=d=>{if(YTID){off+=d;try{localStorage.setItem('off2:'+YTID,String(off))}catch{}mark()}const p=now()-d;if(playing){pos=p;t0=clock()}else pos=Math.min(DUR,Math.max(0,p))};
+$('undo').onclick=()=>{shift(HEAD-off);off=HEAD;try{localStorage.removeItem('off2:'+YTID)}catch{}mark();$('msg').textContent='タイミングを最初の状態に戻しました。'};
 $('ext').onclick=()=>{stop();ext=!ext;pos=0;document.body.classList.toggle('ext',ext);$('ext').textContent=ext?'戻る':'YouTubeと合わせる';label();
   $('msg').textContent=ext?EXT:buf?'選んだ音源で再生します。':'音源なしなので、メトロノームで流れます。'};
 $('tap').onpointerdown=e=>{e.preventDefault();tap()};$('tap').onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();if(!e.repeat)tap()}};
@@ -113,7 +117,7 @@ function tap(){if(!playing){$('msg').textContent='先に譜面を流してから
 $('diff').onchange=()=>{const i=$('diff').selectedIndex;load(i);ni=lower(now());if(!playing)pos=Math.min(DUR,pos);try{localStorage.setItem('diff',CHARTS[i].name)}catch{}};
 $('rate').onchange=()=>YTID?yp?.setPlaybackRate(+$('rate').value):seekTo(now());
 // 連動版: プレイヤーの再生位置に譜面の時計を追従させる
-if(YTID){ext=true;document.body.classList.add('ext','yt');off=HEAD;try{const v=localStorage.getItem('off2:'+YTID);if(v!==null&&isFinite(+v))off=+v}catch{}
+if(YTID){ext=true;document.body.classList.add('ext','yt');off=HEAD;try{const v=localStorage.getItem('off2:'+YTID);if(v!==null&&isFinite(+v))off=+v}catch{}mark();
   $('msg').textContent='動画を再生すると譜面も流れます。ずれは「拍合わせ」を曲の拍に合わせて4回、または±ボタンで直せます。';
   window.onYouTubeIframeAPIReady=()=>{const p=new YT.Player('yt',{videoId:YTID,playerVars:{playsinline:1,rel:0},events:{
     onReady:()=>{yp=p},
@@ -154,7 +158,7 @@ function loop(){
   draw();requestAnimationFrame(loop)}
 pos=YTID?0:BEAT*4*56;loop();
 // 公開ページ: ブラウザに前の版が残っていたら、新しい版を開き直す(再生中はしない)
-if(YTID){const VER='3fabf22470';let seen=0;
+if(YTID){const VER='b883a37982';let seen=0;
   const check=()=>{if(playing||document.hidden||Date.now()-seen<15e3)return;seen=Date.now();
     fetch('ver.txt?'+seen,{cache:'no-store'}).then(r=>r.ok?r.text():VER).then(v=>{v=v.trim();
       if(/^[0-9a-f]{10}$/.test(v)&&v!==VER&&location.search!=='?v='+v&&!playing)location.replace(location.pathname+'?v='+v)}).catch(()=>{})};
