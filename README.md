@@ -6,3 +6,4 @@
 - しとしとと: https://lacecelestia.github.io/bms-chart-viewer/shitoshitoto/
 - μ3: https://lacecelestia.github.io/bms-chart-viewer/mu3/
 - GO GO CHANCE [XtrmKK Remix](チュウニズム譜面 13+、奥から流れてくる表示): https://lacecelestia.github.io/bms-chart-viewer/gogochance/
+- しとしとと(SDVX譜面 MXM 19): https://lacecelestia.github.io/bms-chart-viewer/shitoshitoto-sdvx/
